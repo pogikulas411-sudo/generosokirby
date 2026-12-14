@@ -8,7 +8,9 @@ use App\Services\VehiclePassService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -45,7 +47,7 @@ class VehicleController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, VehiclePassService $passService): RedirectResponse
     {
         $request->merge([
             'plate_number' => Str::upper(trim((string) $request->input('plate_number'))),
@@ -53,9 +55,14 @@ class VehicleController extends Controller
 
         $data = $request->validate($this->rules());
         $data['expiration_date'] = Carbon::parse($data['registration_date'])->addYears(5)->toDateString();
-        $vehicle = Vehicle::create($data);
+        $vehicle = DB::transaction(function () use ($data, $passService): Vehicle {
+            $vehicle = Vehicle::create($data);
+            $passService->issue($vehicle);
 
-        return redirect()->route('vehicles.show', $vehicle)->with('status', 'Vehicle registered. Its pass expires five years after registration.');
+            return $vehicle;
+        });
+
+        return redirect()->route('vehicles.show', $vehicle)->with('status', 'Vehicle registered with a unique signed QR pass. Its pass expires five years after registration.');
     }
 
     public function show(Vehicle $vehicle, VehiclePassService $passService): View
@@ -67,6 +74,27 @@ class VehicleController extends Controller
             : base64_encode($passService->svg($passService->payload($vehicle)));
 
         return view('vehicles.show', compact('vehicle', 'qrCode'));
+    }
+
+    public function downloadPass(Vehicle $vehicle, VehiclePassService $passService): Response
+    {
+        abort_if($vehicle->current_pass_id === null, 404, 'This vehicle does not have a QR pass yet.');
+
+        return response($passService->svg($passService->payload($vehicle)), 200, [
+            'Content-Type' => 'image/svg+xml; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="vehicle-'.$vehicle->getKey().'-qr.svg"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function printPass(Vehicle $vehicle, VehiclePassService $passService): View
+    {
+        abort_if($vehicle->current_pass_id === null, 404, 'This vehicle does not have a QR pass yet.');
+
+        $vehicle->load('employee');
+        $qrCode = base64_encode($passService->svg($passService->payload($vehicle)));
+
+        return view('vehicles.print-pass', compact('vehicle', 'qrCode'));
     }
 
     public function issuePass(Vehicle $vehicle, VehiclePassService $passService): RedirectResponse

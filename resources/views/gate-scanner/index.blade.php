@@ -4,44 +4,35 @@
 @section('breadcrumb', 'Gate Scanner')
 
 @section('content')
-    <div class="mb-6">
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900">Gate Scanner</h1>
-        <p class="mt-2 text-sm text-slate-500">Scan a signed vehicle pass or enter its code manually.</p>
+    <div class="mx-auto mb-6 w-full max-w-3xl">
+        <p class="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Guard access</p>
+        <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Gate QR Scanner</h1>
+        <p class="mt-2 text-sm leading-6 text-slate-500">Camera access is requested automatically. Point your phone’s rear camera at a registered vehicle QR pass.</p>
     </div>
-    <section class="max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        @if ($gates->isEmpty())
-            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                No active gates are configured. Add or activate a gate in Settings before scanning.
+    <section class="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        @if (! $scannerReady)
+            <div class="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="alert">
+                Scanning requires exactly one active gate so each scan is logged at the right location. Ask an administrator to configure a single active gate in Settings.
             </div>
         @endif
-        <form method="POST" action="{{ route('gate-scanner.scan') }}" data-qr-scanner-form class="space-y-5">
+        <form method="POST" action="{{ route('gate-scanner.scan') }}" data-qr-scanner-form data-scanner-ready="{{ $scannerReady ? 'true' : 'false' }}">
             @csrf
-            <div>
-                <label for="gate-id" class="mb-2 block text-sm font-semibold text-slate-700">Active Gate</label>
-                <select id="gate-id" name="gate_id" required @disabled($gates->isEmpty()) class="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm">
-                    <option value="">Select a gate</option>
-                    @foreach ($gates as $gate)
-                        <option value="{{ $gate->id }}" @selected(old('gate_id') == $gate->id)>{{ $gate->name }}</option>
-                    @endforeach
-                </select>
-                @error('gate_id')<p class="mt-1 text-sm text-rose-600" role="alert">{{ $message }}</p>@enderror
-            </div>
-            <div class="flex flex-wrap gap-3">
-                <button type="button" data-camera-start @disabled($gates->isEmpty()) class="h-10 rounded-lg bg-[#172b3a] px-4 text-sm font-semibold text-white hover:bg-[#10212d]">Start camera</button>
-                <button type="button" data-camera-stop hidden class="h-10 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Stop camera</button>
-            </div>
-            <video data-camera-preview playsinline muted hidden class="max-h-96 w-full rounded-xl bg-slate-950"></video>
-            <p data-camera-message class="text-sm text-slate-500" aria-live="polite"></p>
-            <div>
-                <label for="qr-code" class="mb-2 block text-sm font-semibold text-slate-700">QR code content</label>
-                <div class="flex flex-col gap-3 sm:flex-row">
-                    <input id="qr-code" name="code" type="text" maxlength="512" autocomplete="off" required @disabled($gates->isEmpty()) placeholder="Scan with the camera or paste a CDO-QR pass" class="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm">
-                    <button type="submit" @disabled($gates->isEmpty()) class="h-11 rounded-lg bg-[#f2b84b] px-5 text-sm font-bold text-[#172b3a] hover:bg-amber-400">Verify pass</button>
+            <input type="hidden" name="code" data-qr-code>
+            <div class="mx-auto w-64 max-w-full">
+                <div class="relative aspect-square overflow-hidden rounded-xl bg-slate-950">
+                    <video data-camera-preview playsinline muted autoplay class="size-full object-cover"></video>
+                    <div class="pointer-events-none absolute inset-[12%] rounded-lg border-2 border-white/80 shadow-[0_0_0_999px_rgb(2_6_23_/_35%)]" aria-hidden="true"></div>
                 </div>
-                @error('code')<p class="mt-1 text-sm text-rose-600" role="alert">{{ $message }}</p>@enderror
             </div>
+            <p data-camera-message class="mt-3 min-h-6 text-center text-sm leading-6 text-slate-600" aria-live="polite">
+                @if ($scannerReady)
+                    Requesting camera permission… Keep the QR code inside the frame.
+                @else
+                    Camera access will start after an administrator configures exactly one active gate.
+                @endif
+            </p>
         </form>
-        <div data-scan-result role="status" aria-live="polite" class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+        <div data-scan-result role="status" aria-live="assertive" class="mt-5 min-h-16 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-base font-semibold text-slate-700">
             @if (session('scan_result'))
                 <span class="font-bold">{{ session('scan_result')['scan_result'] }}:</span>
                 {{ session('scan_result')['message'] }}

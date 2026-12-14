@@ -35,7 +35,7 @@
                 </table>
             </div>
             <div class="border-t border-slate-100 px-5 py-4">{{ $vehicles->links() }}</div>
-            <p class="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">QR passes are unavailable until the CDO-QR:v1 specification is supplied.</p>
+            <p class="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">Each registered vehicle has a unique QR pass. Contact your vehicle administrator to download or print a copy.</p>
         @endif
     </section>
 @endsection

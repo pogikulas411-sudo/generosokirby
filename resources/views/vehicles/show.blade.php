@@ -35,7 +35,13 @@
         @if ($qrCode)
             <div class="mt-4 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
                 <img src="data:image/svg+xml;base64,{{ $qrCode }}" alt="Signed QR pass for {{ $vehicle->plate_number }}" class="h-56 w-56 rounded-lg border border-slate-200 bg-white p-2">
-                <p class="max-w-md text-sm leading-6 text-slate-600">This QR pass is signed by the application and checked against the current vehicle status and expiration date at the selected gate.</p>
+                <div>
+                    <p class="max-w-md text-sm leading-6 text-slate-600">This unique QR pass is signed by the application and checked against the current vehicle status and expiration date at the selected gate.</p>
+                    <div class="mt-4 flex flex-wrap gap-3">
+                        <a href="{{ route('vehicles.pass.download', $vehicle) }}" class="inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">Download QR</a>
+                        <a href="{{ route('vehicles.pass.print', $vehicle) }}" class="inline-flex h-10 items-center rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800">Print QR</a>
+                    </div>
+                </div>
             </div>
         @else
             <p class="mt-2 text-sm text-slate-600">Issue a signed QR pass for this active vehicle. Issuing another pass invalidates the previous one.</p>

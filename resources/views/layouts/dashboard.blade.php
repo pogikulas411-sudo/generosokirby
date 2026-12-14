@@ -27,7 +27,7 @@
                 <img src="{{ asset('cdo-logo.png') }}" alt="CDO VAMS logo" class="h-10 w-10 shrink-0 rounded-xl border border-white/15 bg-white p-1 object-contain shadow-sm">
                 <span class="sidebar-copy flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-base font-bold leading-tight tracking-tight text-white">CDO VAMS</span>
-                    <span class="truncate text-[10px] font-medium leading-tight text-slate-300">Administrator Panel</span>
+                    <span class="truncate text-[10px] font-medium leading-tight text-slate-300">{{ auth()->user()->role === 'Guard' ? 'Gate Personnel Console' : 'Administrator Panel' }}</span>
                 </span>
             </a>
             <button id="sidebar-toggle" type="button" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10 p-2.5 text-white transition hover:bg-white/15 hover:text-[#f2b84b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f2b84b]" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="dashboard-sidebar" title="Collapse sidebar">

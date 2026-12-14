@@ -24,14 +24,28 @@ Route::post('/login', function (Request $request) {
 
     if (Auth::attempt([...$credentials, 'status' => 'Active'], $request->boolean('remember'))) {
         $request->session()->regenerate();
+        $user = $request->user();
 
         DB::table('login_activities')->insert([
-            'user_id' => $request->user()->id,
+            'user_id' => $user->id,
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        if ($user->hasModuleAccess('gate-scanner')) {
+            return redirect()->route('gate-scanner.index')
+                ->with('status', 'Login successful.');
+        }
+
+        $intendedPath = parse_url((string) $request->session()->get('url.intended'), PHP_URL_PATH);
+        $scannerPath = parse_url(route('gate-scanner.index'), PHP_URL_PATH);
+
+        if ($intendedPath === $scannerPath) {
+            return redirect()->route('profile.show')
+                ->with('status', 'The QR scanner is available to active Guard accounts only.');
+        }
 
         return redirect()->intended(route('profile.show'))
             ->with('status', 'Login successful.');
@@ -56,6 +70,8 @@ Route::middleware(['auth', "can:module-access,'employees'"])->group(function ():
 
 Route::middleware(['auth', "can:module-access,'vehicles'"])->group(function (): void {
     Route::get('/vehicles/export', [VehicleController::class, 'export'])->name('vehicles.export');
+    Route::get('/vehicles/{vehicle}/pass/download', [VehicleController::class, 'downloadPass'])->name('vehicles.pass.download');
+    Route::get('/vehicles/{vehicle}/pass/print', [VehicleController::class, 'printPass'])->name('vehicles.pass.print');
     Route::post('/vehicles/{vehicle}/pass', [VehicleController::class, 'issuePass'])->name('vehicles.pass.issue');
     Route::post('/vehicles/{vehicle}/status', [VehicleController::class, 'updateStatus'])->name('vehicles.status');
     Route::resource('vehicles', VehicleController::class)->except(['destroy']);

@@ -74,7 +74,9 @@ class AdminPageController extends Controller
 
     public function gateScanner(): View
     {
-        return view('gate-scanner.index', ['gates' => Gate::where('is_active', true)->orderBy('name')->get()]);
+        $scannerReady = Gate::where('is_active', true)->limit(2)->count() === 1;
+
+        return view('gate-scanner.index', compact('scannerReady'));
     }
 
     public function storeGate(Request $request): RedirectResponse

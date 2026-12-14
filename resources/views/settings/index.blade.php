@@ -194,9 +194,13 @@
                     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         @foreach ($modules as $module => $label)
                             @php($locked = in_array($role->role, ['Admin', 'Super Admin'], true) || $module === 'settings')
+                            @php($guardOnly = $module === 'gate-scanner' && $role->role !== 'Guard')
                             <label class="flex items-center gap-2 text-sm text-slate-700">
-                                <input type="checkbox" name="modules[]" value="{{ $module }}" @checked((bool) ($rolePermissions->get($module)?->allowed ?? false)) @disabled($locked || ! in_array($role->role, ['Guard', 'Employee'], true)) class="rounded border-slate-300 text-blue-700 focus:ring-blue-500">
+                                <input type="checkbox" name="modules[]" value="{{ $module }}" @checked(! $guardOnly && (bool) ($rolePermissions->get($module)?->allowed ?? false)) @disabled($locked || $guardOnly || ! in_array($role->role, ['Guard', 'Employee'], true)) class="rounded border-slate-300 text-blue-700 focus:ring-blue-500">
                                 {{ $label }}
+                                @if ($module === 'gate-scanner')
+                                    <span class="text-xs text-slate-400">Guard only</span>
+                                @endif
                                 @if ($role->role === 'Super Admin' && $module === 'settings')
                                     <span class="text-xs text-slate-400">Locked</span>
                                 @endif

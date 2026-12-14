@@ -2,22 +2,33 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Gate;
 use App\Models\GateScan;
 use App\Models\Vehicle;
 use App\Services\VehiclePassService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class GateScannerController extends Controller
 {
     public function scan(Request $request, VehiclePassService $passService): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
-            'gate_id' => ['required', 'integer', Rule::exists('gates', 'id')->where('is_active', true)],
             'code' => ['required', 'string', 'max:512'],
         ]);
+        $activeGates = Gate::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->limit(2)
+            ->get(['id']);
+
+        if ($activeGates->count() !== 1) {
+            throw ValidationException::withMessages([
+                'scanner' => 'Scanning requires exactly one active gate. Ask an administrator to configure a single active gate in Settings.',
+            ]);
+        }
 
         $decoded = $passService->decode($data['code']);
         $vehicle = $decoded === null
@@ -33,7 +44,7 @@ class GateScannerController extends Controller
         GateScan::create([
             'vehicle_id' => $vehicle?->getKey(),
             'employee_id' => $vehicle?->employee_id,
-            'gate_id' => $data['gate_id'],
+            'gate_id' => $activeGates->sole()->id,
             'scanned_by' => $request->user()->getKey(),
             'scan_result' => $scanResult,
             'access_status' => $accessStatus,

@@ -1,4 +1,5 @@
 import './alert.js';
+import { BrowserQRCodeReader } from '@zxing/browser';
 
 const themeChoices = document.querySelectorAll('[data-theme-choice]');
 const savedTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -130,87 +131,86 @@ if (profilePhotoInput && profilePhotoPreview && profilePhotoFallback) {
 const scannerForm = document.querySelector('[data-qr-scanner-form]');
 
 if (scannerForm) {
-    const cameraStart = document.querySelector('[data-camera-start]');
-    const cameraStop = document.querySelector('[data-camera-stop]');
     const cameraPreview = document.querySelector('[data-camera-preview]');
     const cameraMessage = document.querySelector('[data-camera-message]');
     const scanResult = document.querySelector('[data-scan-result]');
-    const codeInput = scannerForm.querySelector('[name="code"]');
-    let cameraStream = null;
-    let detector = null;
-    let frameRequest = null;
+    const codeInput = scannerForm.querySelector('[data-qr-code]');
+    let cameraControls = null;
+    let lastDetectedCode = null;
     let sendingScan = false;
 
     const stopCamera = () => {
-        if (frameRequest !== null) {
-            cancelAnimationFrame(frameRequest);
-            frameRequest = null;
-        }
-
-        cameraStream?.getTracks().forEach((track) => track.stop());
-        cameraStream = null;
-        cameraPreview.srcObject = null;
-        cameraPreview.hidden = true;
-        cameraStart.hidden = false;
-        cameraStop.hidden = true;
+        cameraControls?.stop();
+        cameraControls = null;
     };
 
-    const scanFrame = async () => {
-        if (!cameraStream || sendingScan) {
+    const startCamera = async () => {
+        if (scannerForm.dataset.scannerReady !== 'true') {
+            cameraMessage.textContent = 'Camera is paused until an administrator configures exactly one active gate.';
+
             return;
         }
 
-        try {
-            const detectedCodes = await detector.detect(cameraPreview);
-            const detectedCode = detectedCodes.find((code) => code.rawValue);
+        if (!window.isSecureContext) {
+            cameraMessage.textContent = 'Camera access is blocked because this address is not secure. Open the portal using HTTPS.';
 
-            if (detectedCode) {
-                codeInput.value = detectedCode.rawValue;
-                scannerForm.requestSubmit();
-
-                return;
-            }
-        } catch (error) {
-            console.error('Unable to read a QR code from the camera.', error);
-            cameraMessage.textContent = 'The camera could not read this QR code. You can paste its content below.';
+            return;
         }
 
-        frameRequest = requestAnimationFrame(scanFrame);
-    };
-
-    cameraStart.addEventListener('click', async () => {
-        if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-            cameraMessage.textContent = 'Camera scanning is not supported in this browser. Paste the QR content below instead.';
+        if (!navigator.mediaDevices?.getUserMedia) {
+            cameraMessage.textContent = 'This browser cannot access the camera. Open the portal in a supported mobile browser.';
 
             return;
         }
 
         try {
-            detector = new BarcodeDetector({ formats: ['qr_code'] });
-            cameraStream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: { ideal: 'environment' } },
-                audio: false,
-            });
-            cameraPreview.srcObject = cameraStream;
-            cameraPreview.hidden = false;
-            cameraStart.hidden = true;
-            cameraStop.hidden = false;
-            await cameraPreview.play();
-            cameraMessage.textContent = 'Point the camera at a vehicle QR pass.';
-            frameRequest = requestAnimationFrame(scanFrame);
+            const reader = new BrowserQRCodeReader();
+            cameraControls = await reader.decodeFromConstraints(
+                {
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                    },
+                    audio: false,
+                },
+                cameraPreview,
+                (result, error) => {
+                    if (!result) {
+                        lastDetectedCode = null;
+
+                        if (error && error.name !== 'NotFoundException' && error.name !== 'ChecksumException' && error.name !== 'FormatException') {
+                            console.error('Unable to decode a QR code from the camera.', error);
+                        }
+
+                        return;
+                    }
+
+                    const detectedCode = result.getText();
+
+                    if (sendingScan || detectedCode === lastDetectedCode) {
+                        return;
+                    }
+
+                    lastDetectedCode = detectedCode;
+                    codeInput.value = detectedCode;
+                    cameraMessage.textContent = 'QR code detected. Verifying this vehicle pass…';
+                    scannerForm.dispatchEvent(new Event('submit', { cancelable: true }));
+                },
+            );
+            cameraMessage.textContent = 'Camera ready. Keep the vehicle QR code inside the frame.';
         } catch (error) {
             console.error('Unable to start the QR scanner camera.', error);
-            cameraMessage.textContent = 'Camera access could not start. Check browser permissions or paste the QR content below.';
+            cameraMessage.textContent = error.name === 'NotAllowedError'
+                ? 'Camera permission is blocked. Allow camera access for this site in your browser settings, then reload.'
+                : 'The camera could not start. Check camera permission and make sure no other app is using it, then reload.';
             stopCamera();
         }
-    });
-
-    cameraStop.addEventListener('click', stopCamera);
+    };
 
     scannerForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         sendingScan = true;
-        stopCamera();
         scanResult.textContent = 'Verifying pass…';
 
         try {
@@ -218,20 +218,32 @@ if (scannerForm) {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
+                    'ngrok-skip-browser-warning': '1',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 },
                 body: new FormData(scannerForm),
             });
+            const contentType = response.headers.get('content-type') || '';
+
+            if (!contentType.includes('application/json')) {
+                throw new Error(response.status === 419
+                    ? 'Your session expired. Reload the scanner page and sign in again.'
+                    : `The server returned an unexpected response (${response.status}). Reload the scanner and try again.`);
+            }
+
             const result = await response.json();
 
             if (!response.ok) {
-                throw new Error(result.message || 'The pass could not be verified.');
+                const validationMessage = Object.values(result.errors || {}).flat()[0];
+
+                throw new Error(validationMessage || result.message || 'The pass could not be verified.');
             }
 
             scanResult.textContent = `${result.scan_result}: ${result.message}${result.plate_number ? ` (${result.plate_number})` : ''}`;
             scanResult.classList.toggle('text-emerald-700', result.access_status === 'granted');
             scanResult.classList.toggle('text-rose-700', result.access_status === 'denied');
             codeInput.value = '';
+            cameraMessage.textContent = 'Camera ready. Keep the next vehicle QR code inside the frame.';
         } catch (error) {
             console.error('QR pass verification failed.', error);
             scanResult.textContent = error.message || 'The pass could not be verified.';
@@ -241,5 +253,7 @@ if (scannerForm) {
         }
     });
 
+    startCamera();
     window.addEventListener('beforeunload', stopCamera);
+    window.addEventListener('pagehide', stopCamera);
 }

@@ -54,6 +54,10 @@ class User extends Authenticatable
             return false;
         }
 
+        if ($module === 'gate-scanner' && $this->role !== 'Guard') {
+            return false;
+        }
+
         if ($this->role === 'Super Admin') {
             return true;
         }

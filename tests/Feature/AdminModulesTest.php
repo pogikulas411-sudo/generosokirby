@@ -38,7 +38,6 @@ class AdminModulesTest extends TestCase
             'logs.index',
             'settings.index',
             'profile.show',
-            'gate-scanner.index',
         ] as $routeName) {
             $this->get(route($routeName))->assertOk();
         }
@@ -207,7 +206,12 @@ class AdminModulesTest extends TestCase
         ])->assertRedirect();
 
         $this->assertFalse($gate->fresh()->is_active);
-        $this->get(route('gate-scanner.index'))->assertOk()->assertDontSee('North Gate');
+        $this->get(route('gate-scanner.index'))->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['role' => 'Guard']))
+            ->get(route('gate-scanner.index'))
+            ->assertOk()
+            ->assertDontSee('North Gate');
     }
 
     public function test_employee_accounts_can_upload_and_view_their_profile_photo(): void
